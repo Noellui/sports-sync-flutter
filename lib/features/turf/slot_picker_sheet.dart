@@ -9,13 +9,19 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/primary_button.dart';
+import '../../data/models/team_member.dart';
 import '../../data/models/turf_slot.dart';
 import '../../data/providers.dart';
 import '../../data/views.dart';
 import '../auth/auth_controller.dart';
 
 /// Opens the slot picker (85% height) for [view].
-Future<void> showSlotPickerSheet(BuildContext context, TurfView view) {
+Future<void> showSlotPickerSheet(
+  BuildContext context,
+  TurfView view, {
+  String? teamId,
+  String? sportId,
+}) {
   final hostContext = context;
   return showModalBottomSheet<void>(
     context: context,
@@ -27,7 +33,12 @@ Future<void> showSlotPickerSheet(BuildContext context, TurfView view) {
     ),
     builder: (sheetContext) => SizedBox(
       height: MediaQuery.of(hostContext).size.height * 0.85,
-      child: SlotPickerSheet(hostContext: hostContext, view: view),
+      child: SlotPickerSheet(
+        hostContext: hostContext,
+        view: view,
+        teamId: teamId,
+        sportId: sportId,
+      ),
     ),
   );
 }
@@ -39,10 +50,14 @@ class SlotPickerSheet extends ConsumerStatefulWidget {
     super.key,
     required this.hostContext,
     required this.view,
+    this.teamId,
+    this.sportId,
   });
 
   final BuildContext hostContext;
   final TurfView view;
+  final String? teamId;
+  final String? sportId;
 
   @override
   ConsumerState<SlotPickerSheet> createState() => _SlotPickerSheetState();
@@ -64,9 +79,7 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
     super.initState();
     final now = DateTime.now();
     _date = DateTime(now.year, now.month, now.day);
-    _sportId = widget.view.sports.isNotEmpty
-        ? widget.view.sports.first.sportId
-        : '';
+    _sportId = widget.sportId ?? widget.view.sports.firstOrNull?.sportId ?? '';
   }
 
   Future<List<TurfSlot>> _slotsFor(String key) {
@@ -76,9 +89,9 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
         .read(turfRepositoryProvider)
         .getSlots(widget.view.turf.turfId, _date, sportId: _sportId)
         .then((slots) {
-          _cache = slots;
-          return slots;
-        });
+      _cache = slots;
+      return slots;
+    });
   }
 
   bool _sameDay(DateTime a, DateTime b) =>
@@ -113,17 +126,13 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
       }
       if (_selected.isNotEmpty) {
         final adjacent = _selected.any(
-          (x) =>
-              _sameDay(x.slotDate, slot.slotDate) &&
-              (x.startTime - slot.startTime).abs() == 1,
-        );
+            (x) => _sameDay(x.slotDate, slot.slotDate) &&
+                (x.startTime - slot.startTime).abs() == 1);
         if (!adjacent) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text(
-                'You can only add hours right next to your current pick',
-              ),
-            ),
+                content: Text(
+                    'You can only add hours right next to your current pick')),
           );
           return;
         }
@@ -149,38 +158,71 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
     setState(() => _continuing = true);
     try {
       final ids = _selected.map((slot) => slot.slotId).toList();
+      final teamId = widget.teamId;
+      var playerCount = _playerCount;
       if (ref.read(sportsSyncApiProvider) == null) {
         final repo = ref.read(bookingRepositoryProvider);
+        if (teamId != null) {
+          final team = await ref.read(teamRepositoryProvider).getTeam(teamId);
+          if (!mounted) return;
+          final isCaptain = team.members.any(
+            (member) =>
+                member.userId == player.userId &&
+                member.memberRole == MemberRole.captain,
+          );
+          if (!isCaptain || team.team.sportId != _sportId) {
+            _snack('Choose an available sport for a team you captain.');
+            setState(() => _continuing = false);
+            return;
+          }
+          playerCount = team.memberCount;
+        }
         for (final slot in _selected) {
           await repo.createBooking(
             slotId: slot.slotId,
             playerId: player.playerId,
-            playerCount: _playerCount,
+            playerCount: playerCount,
+            teamId: teamId,
           );
         }
       }
       if (!mounted) return;
       sheetNavigator.pop();
-      router.goNamed(
-        'checkout',
-        pathParameters: <String, String>{'slotIds': ids.join(',')},
-        queryParameters: <String, String>{'players': '$_playerCount'},
-      );
+      final path = {'slotIds': ids.join(',')};
+      final query = {'players': '$playerCount'};
+      if (teamId == null) {
+        router.goNamed(
+          'checkout',
+          pathParameters: path,
+          queryParameters: query,
+        );
+      } else {
+        router.pushNamed(
+          'checkout',
+          pathParameters: path,
+          queryParameters: {...query, 'team': teamId},
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _continuing = false);
-      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+      messenger
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final sports = widget.teamId == null
+        ? widget.view.sports
+        : widget.view.sports
+              .where((sport) => sport.sportId == _sportId)
+              .toList();
     final now = DateTime.now();
     final key =
         '${_date.toIso8601String()}|$_sportId|${widget.view.turf.turfId}|$_gen';
@@ -224,11 +266,8 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: const Icon(
-                    Iconsax.close_circle,
-                    size: 20,
-                    color: AppColors.textSecondary,
-                  ),
+                  child:
+                      const Icon(Iconsax.close_circle, size: 20, color: AppColors.textSecondary),
                 ),
               ),
             ],
@@ -252,7 +291,7 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                 'Wed',
                 'Thu',
                 'Fri',
-                'Sat',
+                'Sat'
               ];
               final monthNames = <String>[
                 'Jan',
@@ -266,7 +305,7 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                 'Sep',
                 'Oct',
                 'Nov',
-                'Dec',
+                'Dec'
               ];
               return GestureDetector(
                 onTap: () => _selectDate(d),
@@ -280,7 +319,9 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                         : AppColors.surfaceElevated,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: selected ? AppColors.primary : AppColors.border,
+                      color: selected
+                          ? AppColors.primary
+                          : AppColors.border,
                     ),
                   ),
                   child: Column(
@@ -331,19 +372,17 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             scrollDirection: Axis.horizontal,
-            itemCount: widget.view.sports.length,
+            itemCount: sports.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
-              final s = widget.view.sports[i];
+              final s = sports[i];
               final selected = s.sportId == _sportId;
               return GestureDetector(
                 onTap: () => _selectSport(s.sportId),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
+                      horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: selected
                         ? AppColors.primary.withValues(alpha: 0.14)
@@ -371,7 +410,7 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
         ),
         const SizedBox(height: 10),
         // In live mode, the selected team determines the paying members.
-        if (ref.watch(sportsSyncApiProvider) == null)
+        if (ref.watch(sportsSyncApiProvider) == null && widget.teamId == null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
@@ -424,16 +463,12 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                 color: AppColors.primary.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.25),
-                ),
+                    color: AppColors.primary.withValues(alpha: 0.25)),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Iconsax.people,
-                    size: 16,
-                    color: AppColors.primary,
-                  ),
+                  const Icon(Iconsax.people,
+                      size: 16, color: AppColors.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -499,10 +534,9 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
               }
               return GridView.builder(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 4,
-                ),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    horizontal: 20, vertical: 4),
+                gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,
                   mainAxisSpacing: 10,
                   crossAxisSpacing: 10,
@@ -541,9 +575,8 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                   icon: Iconsax.arrow_right,
                   height: 50,
                   loading: _continuing,
-                  onPressed: _selected.isEmpty || _continuing
-                      ? null
-                      : _continue,
+                  onPressed:
+                      _selected.isEmpty || _continuing ? null : _continue,
                 ),
               ),
             ],
@@ -554,7 +587,8 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
   }
 
   Widget _tile(TurfSlot slot) {
-    final selected = _selected.any((x) => x.slotId == slot.slotId);
+    final selected =
+        _selected.any((x) => x.slotId == slot.slotId);
     final booked = slot.slotStatus == SlotStatus.booked;
     final blocked = slot.slotStatus == SlotStatus.blocked;
     final dimmed = booked || blocked;
@@ -567,7 +601,9 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
         decoration: BoxDecoration(
           color: selected
               ? AppColors.primary
-              : (dimmed ? AppColors.surface : AppColors.surfaceElevated),
+              : (dimmed
+                  ? AppColors.surface
+                  : AppColors.surfaceElevated),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? AppColors.primary : AppColors.border,
@@ -580,11 +616,8 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (blocked) ...<Widget>[
-                  const Icon(
-                    Iconsax.lock,
-                    size: 11,
-                    color: AppColors.textSecondary,
-                  ),
+                  const Icon(Iconsax.lock,
+                      size: 11, color: AppColors.textSecondary),
                   const SizedBox(width: 3),
                 ],
                 Flexible(
@@ -598,9 +631,11 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                       color: selected
                           ? AppColors.onPrimary
                           : (dimmed
-                                ? AppColors.textSecondary
-                                : AppColors.textPrimary),
-                      decoration: booked ? TextDecoration.lineThrough : null,
+                              ? AppColors.textSecondary
+                              : AppColors.textPrimary),
+                      decoration: booked
+                          ? TextDecoration.lineThrough
+                          : null,
                     ),
                   ),
                 ),
@@ -614,7 +649,9 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
                 fontWeight: FontWeight.w600,
                 color: selected
                     ? AppColors.onPrimary.withValues(alpha: 0.8)
-                    : (dimmed ? AppColors.textSecondary : AppColors.secondary),
+                    : (dimmed
+                        ? AppColors.textSecondary
+                        : AppColors.secondary),
               ),
             ),
           ],
@@ -625,7 +662,11 @@ class _SlotPickerSheetState extends ConsumerState<SlotPickerSheet> {
 }
 
 class _Stepper extends StatelessWidget {
-  const _Stepper({required this.icon, required this.enabled, this.onTap});
+  const _Stepper({
+    required this.icon,
+    required this.enabled,
+    this.onTap,
+  });
 
   final IconData icon;
   final bool enabled;
@@ -641,18 +682,12 @@ class _Stepper extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surfaceElevated,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: enabled
-                ? AppColors.border
-                : AppColors.border.withValues(alpha: 0.4),
-          ),
+          border: Border.all(color: enabled ? AppColors.border : AppColors.border.withValues(alpha: 0.4)),
         ),
         child: Icon(
           icon,
           size: 14,
-          color: enabled
-              ? AppColors.primary
-              : AppColors.textSecondary.withValues(alpha: 0.4),
+          color: enabled ? AppColors.primary : AppColors.textSecondary.withValues(alpha: 0.4),
         ),
       ),
     );
@@ -682,10 +717,7 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 10.5,
-            color: AppColors.textSecondary,
-          ),
+          style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
         ),
       ],
     );

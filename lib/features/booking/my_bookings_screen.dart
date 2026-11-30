@@ -29,19 +29,18 @@ const _methodLabels = <PaymentMethod, String>{
 
 /// My bookings: segmented tabs, booking cards, detail sheet with cancel.
 class MyBookingsScreen extends ConsumerWidget {
-  const MyBookingsScreen({super.key});
+  const MyBookingsScreen({super.key, this.bookingId});
+
+  final String? bookingId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playerId = ref.watch(authControllerProvider).player?.playerId;
     final turfImages = ref.watch(turfsProvider).value;
-    // ignore: prefer_function_declarations_over_variables
-    final imageFor = (String turfId) => turfImages
-        ?.firstWhere(
-          (v) => v.turf.turfId == turfId,
-          orElse: () => throw StateError('nf'),
-        )
-        .primaryImage;
+    String? imageFor(String turfId) => turfImages
+        ?.where((v) => v.turf.turfId == turfId)
+        .firstOrNull
+        ?.primaryImage;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -62,6 +61,7 @@ class MyBookingsScreen extends ConsumerWidget {
                 playerId: playerId,
                 all: all,
                 imageFor: imageFor,
+                bookingId: bookingId,
               ),
             ),
     );
@@ -73,11 +73,13 @@ class _BookingsBody extends ConsumerStatefulWidget {
     required this.playerId,
     required this.all,
     required this.imageFor,
+    required this.bookingId,
   });
 
   final String playerId;
   final List<BookingView> all;
   final String? Function(String turfId) imageFor;
+  final String? bookingId;
 
   @override
   ConsumerState<_BookingsBody> createState() => _BookingsBodyState();
@@ -85,6 +87,42 @@ class _BookingsBody extends ConsumerStatefulWidget {
 
 class _BookingsBodyState extends ConsumerState<_BookingsBody> {
   _BookingsTab _tab = _BookingsTab.upcoming;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleBookingDetails();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BookingsBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.bookingId != oldWidget.bookingId) _scheduleBookingDetails();
+  }
+
+  void _scheduleBookingDetails() {
+    final bookingId = widget.bookingId;
+    if (bookingId == null) return;
+    final view = widget.all
+        .where((item) => item.booking.bookingId == bookingId)
+        .firstOrNull;
+    if (view == null) return;
+    _tab = switch (view.booking.bookingStatus) {
+      BookingStatus.cancelled => _BookingsTab.cancelled,
+      BookingStatus.completed => _BookingsTab.completed,
+      _ => _BookingsTab.upcoming,
+    };
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.bookingId != bookingId) return;
+      await _showDetail(view);
+      if (!mounted) return;
+      final router = GoRouter.maybeOf(context);
+      final query = router?.routeInformationProvider.value.uri.queryParameters;
+      if (router != null && query?['booking'] == bookingId) {
+        Router.neglect(context, () => router.goNamed('bookings'));
+      }
+    });
+  }
 
   List<BookingView> get _filtered {
     switch (_tab) {
@@ -232,8 +270,8 @@ class _BookingsBodyState extends ConsumerState<_BookingsBody> {
     }
   }
 
-  void _showDetail(BookingView v) {
-    showModalBottomSheet<void>(
+  Future<void> _showDetail(BookingView v) {
+    return showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -264,6 +302,7 @@ class _BookingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final booking = view.booking;
     final slot = view.slot;
+    final contribution = view.contribution;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
@@ -315,6 +354,13 @@ class _BookingCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       '${Formatters.date(slot.slotDate)}  •  ${slot.rangeLabel}',
+                      style: AppTextStyles.caption(),
+                    ),
+                  ],
+                  if (contribution != null) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Your share · ${Formatters.currency(contribution.amount)} · ${contribution.statusLabel}',
                       style: AppTextStyles.caption(),
                     ),
                   ],
@@ -384,12 +430,14 @@ class _DetailSheetState extends State<_DetailSheet> {
         : _reason!;
     setState(() => _cancelling = true);
     await widget.onCancel(widget.view, reason);
+    if (mounted) setState(() => _cancelling = false);
   }
 
   @override
   Widget build(BuildContext context) {
     final v = widget.view;
     final payment = v.payment;
+    final contribution = v.contribution;
     final booking = v.booking;
     final slot = v.slot;
 
@@ -457,11 +505,23 @@ class _DetailSheetState extends State<_DetailSheet> {
                         const SizedBox(width: 8),
                         Text('Payment', style: AppTextStyles.h3()),
                         const Spacer(),
-                        if (payment != null)
+                        if (payment != null && contribution == null)
                           StatusChip(status: payment.paymentStatus.value),
                       ],
                     ),
                     const SizedBox(height: 10),
+                    if (contribution != null)
+                      _infoRow(
+                        'Your share',
+                        '${Formatters.currency(contribution.amount)} · ${contribution.statusLabel}',
+                      ),
+                    if (booking.teamId != null && v.contributionCount > 0)
+                      _infoRow(
+                        'Team paid',
+                        '${v.paidContributionCount} of ${v.contributionCount} members',
+                      ),
+                    if (v.hasPendingRefund)
+                      _infoRow('Refund', 'Awaiting gateway processing'),
                     if (payment != null) ...<Widget>[
                       _infoRow(
                         'Method',
@@ -520,7 +580,11 @@ class _DetailSheetState extends State<_DetailSheet> {
                       queryParameters: {'booking': booking.bookingId},
                     );
                   },
-                  child: const Text('Retry payment'),
+                  child: Text(
+                    contribution == null
+                        ? 'Retry payment'
+                        : 'Pay ${Formatters.currency(contribution.amount)} with Razorpay',
+                  ),
                 ),
               ],
               if (_canCancel) ...<Widget>[

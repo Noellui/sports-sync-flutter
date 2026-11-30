@@ -1,0 +1,6 @@
+server:
+  host: localhost
+  port: 5174
+  proxy:
+    - prefix: /api/
+      target: http://127.0.0.1:5000

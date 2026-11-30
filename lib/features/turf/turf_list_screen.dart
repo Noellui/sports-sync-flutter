@@ -12,10 +12,11 @@ import 'turf_card.dart';
 
 /// Filterable/searchable turf list.
 class TurfListScreen extends ConsumerStatefulWidget {
-  const TurfListScreen({super.key, this.query, this.sportId});
+  const TurfListScreen({super.key, this.query, this.sportId, this.teamId});
 
   final String? query;
   final String? sportId;
+  final String? teamId;
 
   @override
   ConsumerState<TurfListScreen> createState() => _TurfListScreenState();
@@ -44,19 +45,19 @@ class _TurfListScreenState extends ConsumerState<TurfListScreen> {
   @override
   Widget build(BuildContext context) {
     final sports = ref.watch(sportsProvider);
-    _initialSportName = _initialSportName ??
+    _initialSportName =
+        _initialSportName ??
         (widget.sportId != null
             ? sports.value
-                ?.firstWhere((s) => s.sportId == widget.sportId,
-                    orElse: () => const Sport(
-                        sportId: '', sportName: ''))
-                .sportName
+                  ?.firstWhere(
+                    (s) => s.sportId == widget.sportId,
+                    orElse: () => const Sport(sportId: '', sportName: ''),
+                  )
+                  .sportName
             : null);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_initialSportName ?? 'Find a turf'),
-      ),
+      appBar: AppBar(title: Text(_initialSportName ?? 'Find a turf')),
       body: Column(
         children: <Widget>[
           Padding(
@@ -71,15 +72,14 @@ class _TurfListScreenState extends ConsumerState<TurfListScreen> {
                       hintText: 'Search by name or area',
                       prefixIcon: const Icon(Iconsax.search_normal, size: 20),
                       isDense: true,
-                      contentPadding:
-                          const EdgeInsets.symmetric(vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                _FilterButton(
-                  onFilter: () => _showSportFilter(context),
-                ),
+                if (widget.teamId == null) ...[
+                  const SizedBox(width: 10),
+                  _FilterButton(onFilter: () => _showSportFilter(context)),
+                ],
               ],
             ),
           ),
@@ -102,7 +102,11 @@ class _TurfListScreenState extends ConsumerState<TurfListScreen> {
                   padding: const EdgeInsets.fromLTRB(0, 4, 0, 32),
                   itemCount: results.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 14),
-                  itemBuilder: (context, i) => TurfCard(view: results[i]),
+                  itemBuilder: (context, i) => TurfCard(
+                    view: results[i],
+                    teamId: widget.teamId,
+                    sportId: widget.teamId == null ? null : _sportFilter,
+                  ),
                 );
               },
             ),
@@ -130,7 +134,9 @@ class _TurfListScreenState extends ConsumerState<TurfListScreen> {
     return _resultsCache.putIfAbsent(
       key,
       () => FutureProvider<List<TurfView>>((ref) {
-        return ref.watch(turfRepositoryProvider).getTurfs(
+        return ref
+            .watch(turfRepositoryProvider)
+            .getTurfs(
               query: _query.isEmpty ? null : _query,
               sportId: _sportFilter,
             );
@@ -149,10 +155,11 @@ class _TurfListScreenState extends ConsumerState<TurfListScreen> {
       builder: (sheetContext) {
         return sports.when(
           loading: () => const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator())),
-          error: (e, _) => Padding(
-              padding: const EdgeInsets.all(32), child: Text('$e')),
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) =>
+              Padding(padding: const EdgeInsets.all(32), child: Text('$e')),
           data: (all) {
             return SafeArea(
               child: Column(
@@ -165,7 +172,9 @@ class _TurfListScreenState extends ConsumerState<TurfListScreen> {
                         const Text(
                           'Filter by sport',
                           style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w700),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const Spacer(),
                         TextButton(
@@ -216,15 +225,15 @@ class _FilterButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Iconsax.filter,
-                  size: 18, color: AppColors.textSecondary),
+              Icon(Iconsax.filter, size: 18, color: AppColors.textSecondary),
               SizedBox(width: 6),
               Text(
                 'Sport',
                 style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -259,15 +268,16 @@ class _FilterRow extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  color: selected
-                      ? AppColors.primary
-                      : AppColors.textPrimary,
+                  color: selected ? AppColors.primary : AppColors.textPrimary,
                 ),
               ),
             ),
             if (selected)
-              const Icon(Iconsax.tick_circle,
-                  size: 20, color: AppColors.primary),
+              const Icon(
+                Iconsax.tick_circle,
+                size: 20,
+                color: AppColors.primary,
+              ),
           ],
         ),
       ),

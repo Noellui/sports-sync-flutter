@@ -4,12 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'data/providers.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setPreferredOrientations(
-    const <DeviceOrientation>[DeviceOrientation.portraitUp],
-  );
+  SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+    DeviceOrientation.portraitUp,
+  ]);
   AppTheme.applySystemChrome();
   runApp(const ProviderScope(child: TurfArenaApp()));
 }
@@ -20,9 +21,33 @@ class TurfArenaApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authSessionProvider);
+    if (!session.hasValue) {
+      return MaterialApp(
+        title: 'SportsSync',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: Center(
+            child: session.hasError
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Could not restore your session.'),
+                      TextButton(
+                        onPressed: () => ref.invalidate(authSessionProvider),
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  )
+                : const CircularProgressIndicator(),
+          ),
+        ),
+      );
+    }
     final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
-      title: 'TurfArena',
+      title: 'SportsSync',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       routerConfig: router,

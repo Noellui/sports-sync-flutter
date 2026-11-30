@@ -60,21 +60,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // On success the router's redirect (refreshListenable) moves us on.
   }
 
-  void _fillDemo() {
-    _email.text = 'player@example.com';
-    _password.text = '12345';
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          Image.asset(
-            'assets/images/login_hero.jpg',
-            fit: BoxFit.cover,
-          ),
+          Image.asset('assets/images/login_hero.jpg', fit: BoxFit.cover),
           const DecoratedBox(
             decoration: BoxDecoration(gradient: AppColors.loginOverlay),
           ),
@@ -100,12 +92,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Text('TurfArena', style: AppTextStyles.h2()),
+                      Text('SportsSync', style: AppTextStyles.h2()),
                     ],
                   ),
                   const SizedBox(height: 48),
-                  Text('Play where the\ngame happens',
-                      style: AppTextStyles.display()),
+                  Text(
+                    'Play where the\ngame happens',
+                    style: AppTextStyles.display(),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Book turf slots, find teams, and keep your match day on schedule.',
@@ -136,10 +130,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             controller: _password,
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _submit(),
-                            validator: (v) =>
-                                (v == null || v.isEmpty)
-                                    ? 'Password is required'
-                                    : null,
+                            validator: (v) => (v == null || v.isEmpty)
+                                ? 'Password is required'
+                                : null,
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () =>
+                                  context.pushNamed('forgotPassword'),
+                              child: const Text('Forgot password?'),
+                            ),
                           ),
                           if (_error != null) ...<Widget>[
                             const SizedBox(height: 14),
@@ -178,44 +179,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Center(
-                    child: InkWell(
-                      onTap: _fillDemo,
-                      child: Container(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.18)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            const Icon(
-                              Iconsax.magic_star,
-                              size: 14,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Demo player: player@example.com / 12345',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppColors.textSecondary,
-                                ),
-                                maxLines: 2,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ),

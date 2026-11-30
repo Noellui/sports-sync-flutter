@@ -76,6 +76,7 @@ class AuthController extends ChangeNotifier {
     String? preferredSport,
     SkillLevel? skillLevel,
     String? bio,
+    String? profileImage,
   }) async {
     await _auth.updateProfile(
       fullName: fullName,
@@ -84,12 +85,13 @@ class AuthController extends ChangeNotifier {
       preferredSport: preferredSport,
       skillLevel: skillLevel,
       bio: bio,
+      profileImage: profileImage,
     );
     notifyListeners();
   }
 
-  void logout() {
-    _auth.logout();
+  Future<void> logout() async {
+    await _auth.logout();
     notifyListeners();
   }
 }

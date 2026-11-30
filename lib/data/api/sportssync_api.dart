@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
@@ -11,7 +12,7 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Shared Flask API transport. The token is held in memory for this session.
+/// Shared Flask API transport.
 class SportsSyncApi {
   SportsSyncApi({
     required String baseUrl,
@@ -20,7 +21,10 @@ class SportsSyncApi {
   }) : baseUrl = baseUrl.replaceFirst(RegExp(r'/$'), ''),
        _client = client ?? http.Client();
 
-  static const configuredUrl = String.fromEnvironment('SPORTSSYNC_API_URL');
+  static const configuredUrl = String.fromEnvironment(
+    'SPORTSSYNC_API_URL',
+    defaultValue: kIsWeb ? '/api/v1' : '',
+  );
   final String baseUrl;
   final http.Client _client;
   final Duration timeout;

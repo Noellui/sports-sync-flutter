@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/booking.dart';
 import '../models/payment.dart';
@@ -21,6 +21,11 @@ import 'sportssync_api.dart';
 class ApiAuthRepository extends AuthRepository {
   ApiAuthRepository(this.api);
   final SportsSyncApi api;
+  static const _storage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
+  String get _sessionKey => 'sportssync.session:${api.baseUrl}';
+
   User? _user;
   Player? _player;
 
@@ -31,17 +36,49 @@ class ApiAuthRepository extends AuthRepository {
   @override
   Player? get currentPlayer => _player;
 
+  Future<T?> _withStorage<T>(Future<T> Function() operation) async {
+    try {
+      return await operation();
+    } on Exception {
+      return null;
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  User _setUser(Map<String, dynamic> row) {
+    final user = apiUser(row);
+    _user = user;
+    _player = user.role == UserRole.player ? apiPlayer(row) : null;
+    return user;
+  }
+
+  @override
+  Future<void> restoreSession() async {
+    final saved = await _withStorage(() => _storage.read(key: _sessionKey));
+    if (saved == null || saved.isEmpty) return;
+    api.token = saved;
+    try {
+      final result = await api.get('/auth/me');
+      _setUser(object(result['user']));
+    } on ApiException catch (error) {
+      api.token = null;
+      if (error.status != 401 && error.status != 403) rethrow;
+      await _withStorage(() => _storage.delete(key: _sessionKey));
+    }
+  }
+
   @override
   Future<User> login(String email, String password) async {
     final result = await api.post('/auth/login', {
       'email': email,
       'password': password,
     });
-    api.token = result['token'] as String;
-    final row = object(result['user']);
-    _user = apiUser(row);
-    _player = _user!.role == UserRole.player ? apiPlayer(row) : null;
-    return _user!;
+    final token = result['token'] as String;
+    api.token = token;
+    final user = _setUser(object(result['user']));
+    await _withStorage(() => _storage.write(key: _sessionKey, value: token));
+    return user;
   }
 
   @override
@@ -69,17 +106,19 @@ class ApiAuthRepository extends AuthRepository {
   }
 
   @override
-  void logout() {
-    if (api.token != null) {
-      unawaited(
-        api
-            .post('/auth/logout', {})
-            .catchError((Object _) => <String, dynamic>{}),
-      );
-    }
+  Future<void> logout() async {
+    final revoke = api.token == null ? null : api.post('/auth/logout', {});
     api.token = null;
     _user = null;
     _player = null;
+    final clearStorage = _withStorage(() => _storage.delete(key: _sessionKey));
+    try {
+      await revoke;
+    } on ApiException {
+      // The session on this device is cleared even if Flask is unreachable.
+    } finally {
+      await clearStorage;
+    }
   }
 
   @override
@@ -90,6 +129,7 @@ class ApiAuthRepository extends AuthRepository {
     String? preferredSport,
     SkillLevel? skillLevel,
     String? bio,
+    String? profileImage,
   }) async {
     final patch = <String, dynamic>{};
     if (fullName != null) patch['full_name'] = fullName;
@@ -98,10 +138,11 @@ class ApiAuthRepository extends AuthRepository {
     if (preferredSport != null) patch['preferred_sport'] = preferredSport;
     if (skillLevel != null) patch['skill_level'] = skillLevel.value;
     if (bio != null) patch['bio'] = bio;
+    if (profileImage != null) patch['profile_image'] = profileImage;
     if (patch.isEmpty) return;
+    final token = api.token;
     final row = object((await api.patch('/auth/me', patch))['user']);
-    _user = apiUser(row);
-    _player = _user!.role == UserRole.player ? apiPlayer(row) : null;
+    if (api.token == token) _setUser(row);
   }
 }
 
@@ -315,23 +356,39 @@ class ApiBookingRepository extends BookingRepository {
   Future<BookingView> _view(Map<String, dynamic> row) async {
     final slots = objects(row['slots']);
     final slot = slots.isEmpty ? null : apiSlot(slots.first);
-    final turf = slot == null ? null : (await turfs.getTurf(slot.turfId)).turf;
+    Turf? turf;
+    if (slot != null) {
+      try {
+        turf = (await turfs.getTurf(slot.turfId)).turf;
+      } on ApiException catch (error) {
+        if (error.status != 404) rethrow;
+      }
+    }
     final sports = await turfs.getSports();
-    final own = objects(
-      row['contributions'],
-    ).where((c) => c['user_id'] == auth.currentUser?.userId).firstOrNull;
+    final contributions = objects(row['contributions']);
+    final own = contributions
+        .where((c) => c['user_id'] == auth.currentUser?.userId)
+        .firstOrNull;
+    final contribution = own == null
+        ? null
+        : BookingContribution(
+            amount: (own['amount_paise'] as num).toDouble() / 100,
+            status: own['contribution_status'] as String,
+          );
     final paymentId = own?['razorpay_payment_id'] as String?;
     final payment = paymentId == null
         ? null
         : Payment(
             paymentId: paymentId,
             bookingId: row['booking_id'] as String,
-            amount: (own!['amount_paise'] as num).toDouble() / 100,
+            amount: contribution!.amount,
             paymentMethod: PaymentMethod.online,
-            paymentStatus: PaymentStatus.success,
+            paymentStatus: contribution.status == 'refunded'
+                ? PaymentStatus.refunded
+                : PaymentStatus.success,
             transactionNo: paymentId,
             paymentDate:
-                DateTime.tryParse(own['paid_at'] as String? ?? '') ??
+                DateTime.tryParse(own!['paid_at'] as String? ?? '') ??
                 DateTime.now(),
           );
     return BookingView(
@@ -342,10 +399,18 @@ class ApiBookingRepository extends BookingRepository {
           ? null
           : sports.where((s) => s.sportId == slot.sportId).firstOrNull,
       payment: payment,
+      contribution: contribution,
+      contributionCount: contributions.length,
+      paidContributionCount: contributions
+          .where((c) => c['contribution_status'] == 'paid')
+          .length,
+      hasPendingRefund: contributions.any(
+        (c) => c['contribution_status'] == 'refund_due',
+      ),
       player: null,
       playerUser: null,
       slotIds: slots.map((s) => s['slot_id'] as String).toList(),
-      canPay: own?['contribution_status'] == 'unpaid',
+      canPay: contribution?.status == 'unpaid',
       canCancel: row['player_user_id'] == auth.currentUser?.userId,
     );
   }
@@ -522,6 +587,34 @@ class ApiTeamRepository extends TeamRepository {
       }))['team'],
     ),
   );
+
+  @override
+  Future<Team> updateTeam({
+    required String teamId,
+    required String actorUserId,
+    required String name,
+    required String description,
+    required int requiredPlayers,
+  }) async => _team(
+    object(
+      (await api.patch('/teams/${Uri.encodeComponent(teamId)}', {
+        'team_name': name.trim(),
+        'description': description.trim(),
+        'required_players': requiredPlayers,
+      }))['team'],
+    ),
+  );
+
+  @override
+  Future<void> removeMember({
+    required String teamId,
+    required String memberUserId,
+    required String actorUserId,
+  }) async {
+    await api.delete(
+      '/teams/${Uri.encodeComponent(teamId)}/members/${Uri.encodeComponent(memberUserId)}',
+    );
+  }
 
   @override
   Future<TeamJoinRequest> sendJoinRequest({

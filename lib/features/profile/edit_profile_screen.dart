@@ -14,7 +14,9 @@ import '../auth/auth_controller.dart';
 
 /// Edit profile: name, phone, city, preferred sport, skill level, bio.
 class EditProfileScreen extends ConsumerStatefulWidget {
-  const EditProfileScreen({super.key});
+  const EditProfileScreen({super.key, this.isAdmin = false});
+
+  final bool isAdmin;
 
   @override
   ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -57,31 +59,34 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     try {
-      await ref.read(authControllerProvider).updateProfile(
+      await ref
+          .read(authControllerProvider)
+          .updateProfile(
             fullName: _name.text,
             phoneNumber: _phone.text,
-            city: _city.text,
+            city: widget.isAdmin ? null : _city.text,
             preferredSport: _sport,
-            skillLevel: _skill,
-            bio: _bio.text,
+            skillLevel: widget.isAdmin ? null : _skill,
+            bio: widget.isAdmin ? null : _bio.text,
           );
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       context.pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Profile updated')));
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.toString())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final sports = ref.watch(sportsProvider);
+    final sports = widget.isAdmin ? null : ref.watch(sportsProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -106,94 +111,98 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               controller: _phone,
               keyboardType: TextInputType.phone,
             ),
-            const SizedBox(height: 18),
-            AppTextField(
-              label: 'City',
-              icon: Iconsax.location,
-              controller: _city,
-            ),
-            const SizedBox(height: 22),
-            Text('Preferred sport', style: AppTextStyles.h3()),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: sports.hasValue ? 44 : 24,
-              child: sports.when(
-                loading: () => const SizedBox.shrink(),
-                error: (_, __) => const SizedBox.shrink(),
-                data: (all) => ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: all.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final s = all[i];
-                    final selected = _sport == s.sportName;
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _sport = s.sportName);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppColors.primary.withValues(alpha: 0.14)
-                              : AppColors.surfaceElevated,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.border,
-                            width: selected ? 1.6 : 1,
-                          ),
-                        ),
-                        child: Text(
-                          s.sportName,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+            if (sports != null) ...[
+              const SizedBox(height: 18),
+              AppTextField(
+                label: 'City',
+                icon: Iconsax.location,
+                controller: _city,
               ),
-            ),
-            const SizedBox(height: 22),
-            Text('Skill level', style: AppTextStyles.h3()),
-            const SizedBox(height: 10),
-            Row(
-              children: <Widget>[
-                for (final level in SkillLevel.values) ...<Widget>[
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _SkillChip(
-                        label: level.value,
-                        selected: _skill == level,
+              const SizedBox(height: 22),
+              Text('Preferred sport', style: AppTextStyles.h3()),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: sports.hasValue ? 44 : 24,
+                child: sports.when(
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, __) => const SizedBox.shrink(),
+                  data: (all) => ListView.separated(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: all.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) {
+                      final s = all[i];
+                      final selected = _sport == s.sportName;
+                      return GestureDetector(
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          setState(() => _skill = level);
+                          setState(() => _sport = s.sportName);
                         },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppColors.primary.withValues(alpha: 0.14)
+                                : AppColors.surfaceElevated,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                              width: selected ? 1.6 : 1,
+                            ),
+                          ),
+                          child: Text(
+                            s.sportName,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Text('Skill level', style: AppTextStyles.h3()),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  for (final level in SkillLevel.values) ...<Widget>[
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _SkillChip(
+                          label: level.value,
+                          selected: _skill == level,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _skill = level);
+                          },
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
-            ),
-            const SizedBox(height: 22),
-            AppTextField(
-              label: 'Bio',
-              icon: Iconsax.edit,
-              controller: _bio,
-              maxLines: 3,
-            ),
+              ),
+              const SizedBox(height: 22),
+              AppTextField(
+                label: 'Bio',
+                icon: Iconsax.edit,
+                controller: _bio,
+                maxLines: 3,
+              ),
+            ],
             const SizedBox(height: 28),
             PrimaryButton(
               label: 'Save changes',
@@ -242,9 +251,7 @@ class _SkillChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: selected
-                ? AppColors.primary
-                : AppColors.textSecondary,
+            color: selected ? AppColors.primary : AppColors.textSecondary,
           ),
         ),
       ),

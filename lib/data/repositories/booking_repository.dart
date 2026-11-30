@@ -41,6 +41,7 @@ class BookingRepository {
     required String slotId,
     required String playerId,
     int playerCount = 1,
+    String? teamId,
   }) async {
     await _delay();
     if (_store.simulateError) {
@@ -65,6 +66,7 @@ class BookingRepository {
       bookingAmount: amount,
       bookingStatus: BookingStatus.pending,
       playerCount: playerCount,
+      teamId: teamId,
     );
     _store.bookings.add(booking);
 

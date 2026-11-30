@@ -13,8 +13,7 @@ import '../../data/models/booking.dart';
 import '../../data/providers.dart';
 import '../../data/views.dart';
 
-/// Admin overview of every booking, filterable by status,
-/// with the ability to cancel on behalf of a player.
+/// Search and filter bookings, or cancel a booking on behalf of a player.
 class AdminBookingsScreen extends ConsumerStatefulWidget {
   const AdminBookingsScreen({super.key});
 
@@ -23,8 +22,40 @@ class AdminBookingsScreen extends ConsumerStatefulWidget {
       _AdminBookingsScreenState();
 }
 
+enum _BookingDateFilter {
+  all('All dates'),
+  today('Today'),
+  week('This week'),
+  month('This month');
+
+  const _BookingDateFilter(this.label);
+
+  final String label;
+
+  bool includes(DateTime? date, DateTime today) {
+    if (date == null) return this == all;
+    final monday = today.day - today.weekday + 1;
+    return switch (this) {
+      all => true,
+      _BookingDateFilter.today => DateUtils.isSameDay(date, today),
+      week =>
+        !date.isBefore(DateTime(today.year, today.month, monday)) &&
+            date.isBefore(DateTime(today.year, today.month, monday + 7)),
+      month => date.year == today.year && date.month == today.month,
+    };
+  }
+}
+
 class _AdminBookingsScreenState extends ConsumerState<AdminBookingsScreen> {
+  final _search = TextEditingController();
   BookingStatus? _filter;
+  _BookingDateFilter _dateFilter = _BookingDateFilter.all;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,11 +67,65 @@ class _AdminBookingsScreenState extends ConsumerState<AdminBookingsScreen> {
         value: ref.watch(allBookingsProvider),
         shimmerHeights: const <double>[110, 110, 110],
         content: (all) {
-          final filtered = _filter == null
-              ? all
-              : all.where((v) => v.booking.bookingStatus == _filter).toList();
+          final today = DateTime.now();
+          final query = _search.text.trim().toLowerCase();
+          final filtered = all.where((v) {
+            return (_filter == null || v.booking.bookingStatus == _filter) &&
+                _dateFilter.includes(v.slot?.slotDate, today) &&
+                (query.isEmpty ||
+                    (v.turf?.turfName.toLowerCase().contains(query) ?? false) ||
+                    (v.sport?.sportName.toLowerCase().contains(query) ??
+                        false));
+          }).toList();
           return Column(
             children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Search turf or sport',
+                    prefixIcon: Icon(Iconsax.search_normal, size: 20),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: DropdownButton<_BookingDateFilter>(
+                        value: _dateFilter,
+                        isExpanded: true,
+                        items: [
+                          for (final dateFilter in _BookingDateFilter.values)
+                            DropdownMenuItem(
+                              value: dateFilter,
+                              child: Text(dateFilter.label),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _dateFilter = value);
+                          }
+                        },
+                      ),
+                    ),
+                    if (_filter != null ||
+                        _dateFilter != _BookingDateFilter.all ||
+                        _search.text.isNotEmpty)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _filter = null;
+                          _dateFilter = _BookingDateFilter.all;
+                        }),
+                        child: const Text('Clear filters'),
+                      ),
+                  ],
+                ),
+              ),
               SizedBox(
                 height: 44,
                 child: ListView(

@@ -38,6 +38,10 @@ class BookingView {
     this.turf,
     this.sport,
     this.payment,
+    this.contribution,
+    this.contributionCount = 0,
+    this.paidContributionCount = 0,
+    this.hasPendingRefund = false,
     this.player,
     this.playerUser,
     this.slotIds = const [],
@@ -50,6 +54,10 @@ class BookingView {
   final Turf? turf;
   final Sport? sport;
   final Payment? payment;
+  final BookingContribution? contribution;
+  final int contributionCount;
+  final int paidContributionCount;
+  final bool hasPendingRefund;
 
   /// The player who made the booking (for admin views).
   final Player? player;
@@ -74,6 +82,22 @@ class BookingView {
   bool get isUpcoming =>
       booking.bookingStatus == BookingStatus.confirmed &&
       (slotStart == null || slotStart!.isAfter(DateTime.now()));
+}
+
+/// The signed-in player's share of a booking, including unpaid and refund states.
+class BookingContribution {
+  const BookingContribution({required this.amount, required this.status});
+
+  final double amount;
+  final String status;
+
+  String get statusLabel => switch (status) {
+    'paid' => 'Paid',
+    'unpaid' => 'Unpaid',
+    'refund_due' => 'Refund due',
+    'refunded' => 'Refunded',
+    _ => 'Unknown',
+  };
 }
 
 /// Team joined with its sport, members and pending requests.

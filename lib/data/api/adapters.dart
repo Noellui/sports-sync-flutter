@@ -23,6 +23,7 @@ User apiUser(Map<String, dynamic> row) => User(
   accountStatus: UserStatus.fromJson(
     row['account_status'] as String? ?? 'active',
   ),
+  profileImage: row['profile_image'] as String?,
 );
 
 Player apiPlayer(Map<String, dynamic> row) => Player(
@@ -106,5 +107,6 @@ Booking apiBooking(Map<String, dynamic> row) {
     bookingStatus: BookingStatus.fromJson(row['booking_status'] as String),
     cancellationReason: row['cancellation_reason'] as String?,
     playerCount: objects(row['contributions']).length,
+    teamId: row['team_id'] as String?,
   );
 }

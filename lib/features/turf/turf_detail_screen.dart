@@ -16,16 +16,25 @@ import '../../data/views.dart';
 import 'slot_picker_sheet.dart';
 
 /// Auto-disposing provider for a single turf (joined with images + sports).
-final turfDetailProvider =
-    FutureProvider.family.autoDispose<TurfView, String>((ref, id) {
+final turfDetailProvider = FutureProvider.family.autoDispose<TurfView, String>((
+  ref,
+  id,
+) {
   return ref.watch(turfRepositoryProvider).getTurf(id);
 });
 
 /// Turf detail: image carousel, overlapping info sheet, sticky book bar.
 class TurfDetailScreen extends ConsumerWidget {
-  const TurfDetailScreen({super.key, required this.turfId});
+  const TurfDetailScreen({
+    super.key,
+    required this.turfId,
+    this.teamId,
+    this.sportId,
+  });
 
   final String turfId;
+  final String? teamId;
+  final String? sportId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,7 +54,8 @@ class TurfDetailScreen extends ConsumerWidget {
               onAction: () => ref.invalidate(turfDetailProvider(turfId)),
             ),
           ),
-          data: (view) => _TurfDetailBody(view: view),
+          data: (view) =>
+              _TurfDetailBody(view: view, teamId: teamId, sportId: sportId),
         ),
       ),
     );
@@ -53,9 +63,11 @@ class TurfDetailScreen extends ConsumerWidget {
 }
 
 class _TurfDetailBody extends StatefulWidget {
-  const _TurfDetailBody({required this.view});
+  const _TurfDetailBody({required this.view, this.teamId, this.sportId});
 
   final TurfView view;
+  final String? teamId;
+  final String? sportId;
 
   @override
   State<_TurfDetailBody> createState() => _TurfDetailBodyState();
@@ -102,10 +114,8 @@ class _TurfDetailBodyState extends State<_TurfDetailBody> {
                   controller: _page,
                   itemCount: images.length,
                   onPageChanged: (i) => setState(() => _pageIdx = i),
-                  itemBuilder: (context, i) => Image.asset(
-                    images[i].imageUrl,
-                    fit: BoxFit.cover,
-                  ),
+                  itemBuilder: (context, i) =>
+                      Image.asset(images[i].imageUrl, fit: BoxFit.cover),
                 ),
               // Fade into the background below.
               Positioned(
@@ -187,163 +197,190 @@ class _TurfDetailBodyState extends State<_TurfDetailBody> {
                 padding: const EdgeInsets.fromLTRB(20, 26, 20, 16),
                 decoration: BoxDecoration(
                   color: AppColors.background,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
                   border: Border.all(color: AppColors.border, width: 1),
                 ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(turf.turfName, style: AppTextStyles.h1()),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: <Widget>[
-                      const Icon(Iconsax.star,
-                          size: 16, color: AppColors.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        turf.rating.toStringAsFixed(1),
-                        style: const TextStyle(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(turf.turfName, style: AppTextStyles.h1()),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        const Icon(
+                          Iconsax.star,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          turf.rating.toStringAsFixed(1),
+                          style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary),
-                      ),
-                      const SizedBox(width: 6),
-                      Text('($reviews reviews)',
-                          style: AppTextStyles.caption()),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: (isOpen ? AppColors.success : AppColors.warning)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color:
-                                (isOpen ? AppColors.success : AppColors.warning)
-                                    .withValues(alpha: 0.5),
-                            width: 1,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        child: Text(
-                          isOpen
-                              ? 'Open • closes ${_hour(turf.closingTime)}'
-                              : 'Closed • opens ${_hour(turf.openingTime)}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: isOpen ? AppColors.success : AppColors.warning,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: <Widget>[
-                      const Icon(Iconsax.location,
-                          size: 16, color: AppColors.secondary),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          turf.city.isEmpty
-                              ? turf.address
-                              : '${turf.address}, ${turf.city}',
+                        const SizedBox(width: 6),
+                        Text(
+                          '($reviews reviews)',
                           style: AppTextStyles.caption(),
                         ),
-                      ),
-                    ],
-                  ),
-                  if (maintenance) ...<Widget>[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: AppColors.warning.withValues(alpha: 0.4)),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          const Icon(Iconsax.warning_2,
-                              size: 18, color: AppColors.warning),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Text(
-                              'This turf is under maintenance and not accepting bookings.',
-                              style: TextStyle(
-                                  fontSize: 13, color: AppColors.textSecondary),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  if (!_expanded)
-                    Text(
-                      turf.description,
-                      style: AppTextStyles.body(),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  else
-                    Text(turf.description, style: AppTextStyles.body()),
-                  TextButton(
-                    onPressed: () => setState(() => _expanded = !_expanded),
-                    child: Text(
-                      _expanded ? 'Read less' : 'Read more',
-                      style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _Label('Sports offered'),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: <Widget>[
-                      for (final s in widget.view.sports)
+                        const Spacer(),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceElevated,
+                            color:
+                                (isOpen ? AppColors.success : AppColors.warning)
+                                    .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: AppColors.border),
+                            border: Border.all(
+                              color:
+                                  (isOpen
+                                          ? AppColors.success
+                                          : AppColors.warning)
+                                      .withValues(alpha: 0.5),
+                              width: 1,
+                            ),
                           ),
                           child: Text(
-                            s.sportName,
-                            style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary),
+                            isOpen
+                                ? 'Open • closes ${_hour(turf.closingTime)}'
+                                : 'Closed • opens ${_hour(turf.openingTime)}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isOpen
+                                  ? AppColors.success
+                                  : AppColors.warning,
+                            ),
                           ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: <Widget>[
+                        const Icon(
+                          Iconsax.location,
+                          size: 16,
+                          color: AppColors.secondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            turf.city.isEmpty
+                                ? turf.address
+                                : '${turf.address}, ${turf.city}',
+                            style: AppTextStyles.caption(),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (maintenance) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            const Icon(
+                              Iconsax.warning_2,
+                              size: 18,
+                              color: AppColors.warning,
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'This turf is under maintenance and not accepting bookings.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 18),
-                  _Label('Amenities'),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: const <Widget>[
-                      _AmenityTile(icon: Iconsax.car, label: 'Parking'),
-                      _AmenityTile(icon: Iconsax.user, label: 'Washroom'),
-                      _AmenityTile(icon: Iconsax.lamp_on, label: 'Lights'),
-                      _AmenityTile(icon: Iconsax.drop, label: 'Water'),
-                      _AmenityTile(icon: Iconsax.bag, label: 'Lockers'),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 18),
+                    if (!_expanded)
+                      Text(
+                        turf.description,
+                        style: AppTextStyles.body(),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    else
+                      Text(turf.description, style: AppTextStyles.body()),
+                    TextButton(
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      child: Text(
+                        _expanded ? 'Read less' : 'Read more',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _Label('Sports offered'),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final s in widget.view.sports)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceElevated,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Text(
+                              s.sportName,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _Label('Amenities'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: const <Widget>[
+                        _AmenityTile(icon: Iconsax.car, label: 'Parking'),
+                        _AmenityTile(icon: Iconsax.user, label: 'Washroom'),
+                        _AmenityTile(icon: Iconsax.lamp_on, label: 'Lights'),
+                        _AmenityTile(icon: Iconsax.drop, label: 'Water'),
+                        _AmenityTile(icon: Iconsax.bag, label: 'Lockers'),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           ),
         ),
         // ---- Sticky booking bar --------------------------------------------
@@ -364,9 +401,10 @@ class _TurfDetailBodyState extends State<_TurfDetailBody> {
                     Text(
                       'From ${Formatters.currency(widget.view.minPrice)}',
                       style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
                     ),
                     const Text('/hr', style: TextStyle(fontSize: 12)),
                   ],
@@ -380,7 +418,12 @@ class _TurfDetailBodyState extends State<_TurfDetailBody> {
                     height: 48,
                     onPressed: maintenance
                         ? null
-                        : () => showSlotPickerSheet(context, widget.view),
+                        : () => showSlotPickerSheet(
+                            context,
+                            widget.view,
+                            teamId: widget.teamId,
+                            sportId: widget.sportId,
+                          ),
                   ),
                 ),
               ],
@@ -436,7 +479,9 @@ class _AmenityTile extends StatelessWidget {
           Text(
             label,
             style: const TextStyle(
-                fontSize: 10.5, color: AppColors.textSecondary),
+              fontSize: 10.5,
+              color: AppColors.textSecondary,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -447,11 +492,7 @@ class _AmenityTile extends StatelessWidget {
 }
 
 class _GlassCircle extends StatelessWidget {
-  const _GlassCircle({
-    required this.icon,
-    required this.onTap,
-    this.tint,
-  });
+  const _GlassCircle({required this.icon, required this.onTap, this.tint});
 
   final IconData icon;
   final VoidCallback onTap;
@@ -468,11 +509,7 @@ class _GlassCircle extends StatelessWidget {
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Icon(
-            icon,
-            size: 20,
-            color: tint ?? Colors.white,
-          ),
+          child: Icon(icon, size: 20, color: tint ?? Colors.white),
         ),
       ),
     );

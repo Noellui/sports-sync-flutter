@@ -17,7 +17,8 @@ class AuthException implements Exception {
 /// Swap for a real API client later: the only public surface is
 /// [login], [register], [logout] and [currentUser].
 class AuthRepository {
-  AuthRepository({MockDataStore? store}) : _store = store ?? MockDataStore.instance;
+  AuthRepository({MockDataStore? store})
+    : _store = store ?? MockDataStore.instance;
 
   final MockDataStore _store;
 
@@ -102,7 +103,9 @@ class AuthRepository {
     return user;
   }
 
-  void logout() {
+  Future<void> restoreSession() async {}
+
+  Future<void> logout() async {
     _currentUser = null;
   }
 
@@ -115,6 +118,7 @@ class AuthRepository {
     String? preferredSport,
     SkillLevel? skillLevel,
     String? bio,
+    String? profileImage,
   }) async {
     await _delay();
     if (_store.simulateError) {
@@ -123,15 +127,11 @@ class AuthRepository {
     final user = _currentUser;
     if (user == null) throw const AuthException('Not signed in');
 
-    _store.users[user.userId] = User(
-      userId: user.userId,
-      fullName: fullName?.trim().isEmpty == true ? user.fullName : fullName!.trim(),
-      email: user.email,
-      phoneNumber: phoneNumber?.trim() ?? user.phoneNumber,
-      passwordHash: user.passwordHash,
-      role: user.role,
-      registrationDate: user.registrationDate,
-      accountStatus: user.accountStatus,
+    final name = fullName?.trim();
+    _store.users[user.userId] = user.copyWith(
+      fullName: name?.isNotEmpty == true ? name : null,
+      phoneNumber: phoneNumber?.trim(),
+      profileImage: profileImage,
     );
 
     final player = _store.playerForUser(user.userId);

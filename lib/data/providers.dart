@@ -32,6 +32,11 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(store: ref.watch(mockStoreProvider));
 });
 
+final authSessionProvider = FutureProvider<void>(
+  (ref) => ref.watch(authRepositoryProvider).restoreSession(),
+  retry: (retryCount, error) => null,
+);
+
 final turfRepositoryProvider = Provider<TurfRepository>((ref) {
   final api = ref.watch(sportsSyncApiProvider);
   if (api != null) {

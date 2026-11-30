@@ -1,6 +1,6 @@
 {
-    "name": "turf_arena",
-    "short_name": "turf_arena",
+    "name": "SportsSync",
+    "short_name": "SportsSync",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

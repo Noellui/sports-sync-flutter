@@ -18,8 +18,12 @@ import '../../data/views.dart';
 import '../auth/auth_controller.dart';
 
 /// Opens the "request to join" sheet with a message box.
-Future<void> showJoinRequestSheet(BuildContext context, String teamName,
-    String teamId, String playerId) {
+Future<void> showJoinRequestSheet(
+  BuildContext context,
+  String teamName,
+  String teamId,
+  String playerId,
+) {
   final controller = TextEditingController();
   final ref = ProviderScope.containerOf(context);
   return showDialog<void>(
@@ -31,7 +35,8 @@ Future<void> showJoinRequestSheet(BuildContext context, String teamName,
           return AlertDialog(
             backgroundColor: AppColors.surfaceElevated,
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24)),
+              borderRadius: BorderRadius.circular(24),
+            ),
             title: Text('Join $teamName', style: AppTextStyles.h2()),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -47,15 +52,19 @@ Future<void> showJoinRequestSheet(BuildContext context, String teamName,
                   decoration: InputDecoration(
                     hintText: 'e.g. I play striker, free most evenings…',
                     isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                   ),
                 ),
               ],
             ),
             actions: <Widget>[
               TextButton(
-                onPressed: sending ? null : () => Navigator.of(dialogContext).pop(),
+                onPressed: sending
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
                 child: const Text('Back'),
               ),
               SizedBox(
@@ -81,8 +90,8 @@ Future<void> showJoinRequestSheet(BuildContext context, String teamName,
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                    content:
-                                        Text('Request sent to the captain')),
+                                  content: Text('Request sent to the captain'),
+                                ),
                               );
                             }
                           } catch (e) {
@@ -98,14 +107,18 @@ Future<void> showJoinRequestSheet(BuildContext context, String teamName,
                     backgroundColor: AppColors.primary,
                     foregroundColor: AppColors.onPrimary,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   child: sending
                       ? const SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: AppColors.onPrimary))
+                            strokeWidth: 2,
+                            color: AppColors.onPrimary,
+                          ),
+                        )
                       : const Text('Send request'),
                 ),
               ),
@@ -118,6 +131,16 @@ Future<void> showJoinRequestSheet(BuildContext context, String teamName,
 }
 
 /// Teams discovery: search, sport chips, team cards, create-team FAB.
+final teamSearchProvider = FutureProvider.autoDispose
+    .family<List<TeamView>, ({String? sportId, String query})>((ref, filters) {
+      return ref
+          .watch(teamRepositoryProvider)
+          .getTeams(
+            sportId: filters.sportId,
+            query: filters.query.isEmpty ? null : filters.query,
+          );
+    });
+
 class TeamsScreen extends ConsumerStatefulWidget {
   const TeamsScreen({super.key});
 
@@ -136,27 +159,13 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
     super.dispose();
   }
 
-  final Map<String, FutureProvider<List<TeamView>>> _cache = {};
-
-  FutureProvider<List<TeamView>> _results() {
-    final key = '${_sportId}|$_query';
-    return _cache.putIfAbsent(
-      key,
-      () => FutureProvider<List<TeamView>>((ref) {
-        return ref.watch(teamRepositoryProvider).getTeams(
-              sportId: _sportId,
-              query: _query.isEmpty ? null : _query,
-            );
-      }),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(authControllerProvider).player;
     final playerId = me?.playerId;
     final meUserId = me?.userId;
     final sports = ref.watch(sportsProvider);
+    final results = teamSearchProvider((sportId: _sportId, query: _query));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -167,8 +176,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
         foregroundColor: AppColors.onPrimary,
         icon: const Icon(Iconsax.add, size: 20),
         label: const Text('Create team'),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       body: Column(
         children: <Widget>[
@@ -181,8 +189,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                 hintText: 'Search teams…',
                 prefixIcon: const Icon(Iconsax.search_normal, size: 20),
                 isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(vertical: 12),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),
@@ -199,12 +206,18 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, i) {
                   if (i == 0) {
-                    return _chip('All sports', _sportId == null,
-                        () => setState(() => _sportId = null));
+                    return _chip(
+                      'All sports',
+                      _sportId == null,
+                      () => setState(() => _sportId = null),
+                    );
                   }
                   final s = all[i - 1];
-                  return _chip(s.sportName, _sportId == s.sportId,
-                      () => setState(() => _sportId = s.sportId));
+                  return _chip(
+                    s.sportName,
+                    _sportId == s.sportId,
+                    () => setState(() => _sportId = s.sportId),
+                  );
                 },
               ),
             ),
@@ -213,8 +226,8 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
           Expanded(
             child: Loadable<List<TeamView>>(
               shimmerHeights: const <double>[150, 150, 150],
-              onRetry: () => ref.invalidate(_results()),
-              value: ref.watch(_results()),
+              onRetry: () => ref.invalidate(results),
+              value: ref.watch(results),
               content: (all) {
                 if (all.isEmpty) {
                   return Center(
@@ -237,8 +250,12 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                     meUserId: meUserId,
                     onJoin: () {
                       if (playerId == null) return;
-                      showJoinRequestSheet(context, all[i].team.teamName,
-                          all[i].team.teamId, playerId);
+                      showJoinRequestSheet(
+                        context,
+                        all[i].team.teamName,
+                        all[i].team.teamId,
+                        playerId,
+                      );
                     },
                   ),
                 );
@@ -255,8 +272,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
               ? AppColors.primary.withValues(alpha: 0.14)
@@ -272,9 +288,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: selected
-                ? AppColors.primary
-                : AppColors.textSecondary,
+            color: selected ? AppColors.primary : AppColors.textSecondary,
           ),
         ),
       ),
@@ -301,8 +315,7 @@ class _TeamCard extends StatelessWidget {
         ? false
         : view.members.any((m) => m.userId == meUserId);
     final team = view.team;
-    final canJoin =
-        team.teamStatus == TeamStatus.open && !isMember;
+    final canJoin = team.teamStatus == TeamStatus.open && !isMember;
 
     return GlassCard(
       padding: const EdgeInsets.all(16),
@@ -336,10 +349,7 @@ class _TeamCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      view.sport.sportName,
-                      style: AppTextStyles.caption(),
-                    ),
+                    Text(view.sport.sportName, style: AppTextStyles.caption()),
                   ],
                 ),
               ),
@@ -358,9 +368,10 @@ class _TeamCard extends StatelessWidget {
                     Text(
                       '${view.memberCount} / ${team.requiredPlayers} players',
                       style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     ClipRRect(
@@ -369,16 +380,21 @@ class _TeamCard extends StatelessWidget {
                         value: view.fillRatio,
                         minHeight: 6,
                         backgroundColor: AppColors.surfaceElevated,
-                        valueColor:
-                            const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.primary,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 12),
-              _joinButton(canJoin: canJoin, isMember: isMember,
-                  team: team, onJoin: onJoin),
+              _joinButton(
+                canJoin: canJoin,
+                isMember: isMember,
+                team: team,
+                onJoin: onJoin,
+              ),
             ],
           ),
         ],
@@ -386,11 +402,12 @@ class _TeamCard extends StatelessWidget {
     );
   }
 
-  Widget _joinButton(
-      {required bool canJoin,
-      required bool isMember,
-      required Team team,
-      required VoidCallback onJoin}) {
+  Widget _joinButton({
+    required bool canJoin,
+    required bool isMember,
+    required Team team,
+    required VoidCallback onJoin,
+  }) {
     if (isMember) {
       return const _MiniButton(label: 'In team', enabled: false);
     }
@@ -405,11 +422,7 @@ class _TeamCard extends StatelessWidget {
 }
 
 class _MiniButton extends StatelessWidget {
-  const _MiniButton({
-    required this.label,
-    required this.enabled,
-    this.onTap,
-  });
+  const _MiniButton({required this.label, required this.enabled, this.onTap});
 
   final String label;
   final bool enabled;
@@ -423,21 +436,18 @@ class _MiniButton extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: enabled
-              ? AppColors.primary
-              : AppColors.surfaceElevated,
+          color: enabled ? AppColors.primary : AppColors.surfaceElevated,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: enabled ? AppColors.primary : AppColors.border),
+            color: enabled ? AppColors.primary : AppColors.border,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: enabled
-                ? AppColors.onPrimary
-                : AppColors.textSecondary,
+            color: enabled ? AppColors.onPrimary : AppColors.textSecondary,
           ),
         ),
       ),
@@ -486,9 +496,10 @@ class _AvatarStack extends StatelessWidget {
               child: Text(
                 '+$extra',
                 style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
+import '../../core/services/profile_photo.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -38,6 +39,7 @@ class HomeScreen extends ConsumerWidget {
     final bookings = playerId == null
         ? const AsyncData<List<BookingView>>(<BookingView>[])
         : ref.watch(myBookingsProvider(playerId));
+    final photo = profileImageProvider(user?.profileImage);
 
     return Scaffold(
       body: ListView(
@@ -51,8 +53,7 @@ class HomeScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text('$greeting,',
-                        style: AppTextStyles.caption()),
+                    Text('$greeting,', style: AppTextStyles.caption()),
                     const SizedBox(height: 2),
                     Text(
                       (user?.fullName ?? 'Player').split(' ').first,
@@ -66,6 +67,8 @@ class HomeScreen extends ConsumerWidget {
                 child: CircleAvatar(
                   radius: 21,
                   backgroundColor: AppColors.surfaceElevated,
+                  foregroundImage: photo,
+                  onForegroundImageError: photo == null ? null : (_, _) {},
                   child: Text(
                     (user?.fullName ?? '?')
                         .split(' ')
@@ -87,8 +90,7 @@ class HomeScreen extends ConsumerWidget {
           GestureDetector(
             onTap: () => context.goNamed('turfList'),
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: AppColors.surfaceElevated,
                 borderRadius: BorderRadius.circular(16),
@@ -96,14 +98,19 @@ class HomeScreen extends ConsumerWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  const Icon(Iconsax.search_normal,
-                      size: 20, color: AppColors.textSecondary),
+                  const Icon(
+                    Iconsax.search_normal,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
                       'Search turfs, areas…',
                       style: TextStyle(
-                          fontSize: 14.5, color: AppColors.textSecondary),
+                        fontSize: 14.5,
+                        color: AppColors.textSecondary,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -120,7 +127,9 @@ class HomeScreen extends ConsumerWidget {
           ),
           sports.when(
             loading: () => const SizedBox(
-                height: 92, child: Center(child: CircularProgressIndicator())),
+              height: 92,
+              child: Center(child: CircularProgressIndicator()),
+            ),
             error: (e, _) => Text('$e'),
             data: (all) => SizedBox(
               height: 92,
@@ -132,10 +141,10 @@ class HomeScreen extends ConsumerWidget {
                   final s = all[i];
                   return _SportTile(
                     sport: s,
-                    onTap: () => context.goNamed('turfList',
-                        queryParameters: <String, String>{
-                          'sport': s.sportId,
-                        }),
+                    onTap: () => context.goNamed(
+                      'turfList',
+                      queryParameters: <String, String>{'sport': s.sportId},
+                    ),
                   );
                 },
               ),
@@ -286,8 +295,11 @@ class _UpcomingSection extends StatelessWidget {
                         color: AppColors.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Iconsax.calendar_2,
-                          size: 24, color: AppColors.primary),
+                      child: const Icon(
+                        Iconsax.calendar_2,
+                        size: 24,
+                        color: AppColors.primary,
+                      ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -317,8 +329,11 @@ class _UpcomingSection extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Icon(Iconsax.arrow_circle_right,
-                        size: 24, color: AppColors.textSecondary),
+                    const Icon(
+                      Iconsax.arrow_circle_right,
+                      size: 24,
+                      color: AppColors.textSecondary,
+                    ),
                   ],
                 ),
               ),
@@ -419,7 +434,9 @@ class _AdBannerState extends State<_AdBanner>
                           children: <Widget>[
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.primary.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(6),

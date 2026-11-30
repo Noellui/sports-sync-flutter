@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SportsSync: Flutter web (Razorpay test)",
+      "type": "dart",
+      "request": "launch",
+      "deviceId": "chrome",
+      "program": "lib/main.dart",
+      "toolArgs": ["--dart-define=SPORTSSYNC_API_URL=/api/v1"]
+    },
+    {
+      "name": "SportsSync: Android emulator (Razorpay test)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--dart-define=SPORTSSYNC_API_URL=http://10.0.2.2:5000/api/v1"
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
+import '../../core/services/profile_photo.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -26,6 +27,29 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _notifications = true;
+  bool _changingPhoto = false;
+  bool _signingOut = false;
+
+  void _editProfile() {
+    if (_changingPhoto || _signingOut) return;
+    context.pushNamed(widget.isAdmin ? 'editAdminProfile' : 'editProfile');
+  }
+
+  Future<void> _changePhoto() async {
+    setState(() => _changingPhoto = true);
+    try {
+      final photo = await pickProfilePhoto();
+      if (!mounted || photo == null) return;
+      await ref.read(authControllerProvider).updateProfile(profileImage: photo);
+      if (mounted) _snack('Profile photo updated');
+    } on FormatException catch (error) {
+      if (mounted) _snack(error.message);
+    } catch (_) {
+      if (mounted) _snack('Could not update your photo. Try another image.');
+    } finally {
+      if (mounted) setState(() => _changingPhoto = false);
+    }
+  }
 
   Future<void> _confirmLogout() async {
     final confirmed = await showDialog<bool>(
@@ -51,8 +75,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ],
       ),
     );
-    if (confirmed == true) {
-      ref.read(authControllerProvider).logout();
+    if (confirmed == true && mounted) {
+      setState(() => _signingOut = true);
+      await ref.read(authControllerProvider).logout();
+      if (mounted) setState(() => _signingOut = false);
     }
   }
 
@@ -186,6 +212,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         : ref.watch(teamsForPlayerProvider(playerId));
 
     final name = user?.fullName ?? 'Player';
+    final photo = profileImageProvider(user?.profileImage);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -202,6 +229,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 CircleAvatar(
                   radius: 44,
                   backgroundColor: AppColors.surfaceElevated,
+                  foregroundImage: photo,
+                  onForegroundImageError: photo == null ? null : (_, _) {},
                   backgroundImage: widget.isAdmin || player == null
                       ? null
                       : const AssetImage('assets/images/avatar_1.jpg'),
@@ -213,9 +242,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   right: 2,
                   bottom: 2,
                   child: GestureDetector(
-                    onTap: widget.isAdmin
-                        ? null
-                        : () => context.goNamed('editProfile'),
+                    onTap: _editProfile,
                     child: Container(
                       width: 28,
                       height: 28,
@@ -242,6 +269,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 4),
           Center(
             child: Text(user?.email ?? '', style: AppTextStyles.caption()),
+          ),
+          Center(
+            child: TextButton.icon(
+              onPressed: _changingPhoto || _signingOut || user == null
+                  ? null
+                  : _changePhoto,
+              icon: const Icon(Icons.photo_library_outlined, size: 16),
+              label: Text(_changingPhoto ? 'Saving photo…' : 'Change photo'),
+            ),
           ),
           const SizedBox(height: 12),
           Center(
@@ -292,9 +328,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 _MenuRow(
                   icon: Iconsax.edit,
                   label: 'Edit profile',
-                  onTap: widget.isAdmin
-                      ? () => _snack('Contact support to edit admin details')
-                      : () => context.goNamed('editProfile'),
+                  onTap: _editProfile,
                 ),
                 if (!widget.isAdmin)
                   _MenuRow(
@@ -347,9 +381,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 _dividerFull(),
                 _MenuRow(
                   icon: Iconsax.logout,
-                  label: 'Log out',
+                  label: _signingOut ? 'Signing out…' : 'Log out',
                   danger: true,
-                  onTap: _confirmLogout,
+                  onTap: _signingOut || _changingPhoto ? null : _confirmLogout,
                 ),
               ],
             ),
@@ -411,7 +445,7 @@ class _MenuRow extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool danger;
 
   @override

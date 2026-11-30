@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,8 @@ import '../../data/views.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/primary_button.dart';
+import 'web_checkout_stub.dart'
+    if (dart.library.js_interop) 'web_checkout.dart';
 
 /// Checkout backed by an Oracle hold and a Razorpay Standard Checkout order.
 class LiveCheckoutScreen extends ConsumerStatefulWidget {
@@ -18,15 +21,21 @@ class LiveCheckoutScreen extends ConsumerStatefulWidget {
     super.key,
     required this.slotIds,
     this.existingBookingId,
+    this.teamId,
   });
   final List<String> slotIds;
   final String? existingBookingId;
+  final String? teamId;
 
   @override
   ConsumerState<LiveCheckoutScreen> createState() => _LiveCheckoutScreenState();
 }
 
 class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
+  final bool _supportsRazorpay =
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
   late final Razorpay _razorpay;
   late final Future<List<TurfSlot>> _slots;
   late final Future<List<TeamView>> _teams;
@@ -42,10 +51,14 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_supportsRazorpay) return;
     _bookingId = widget.existingBookingId;
-    _razorpay = Razorpay();
-    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _onSuccess);
-    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _onFailure);
+    if (_bookingId == null) _selectedTeamId = widget.teamId;
+    if (!kIsWeb) {
+      _razorpay = Razorpay();
+      _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _onSuccess);
+      _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _onFailure);
+    }
     _slots = Future.wait(
       widget.slotIds.map(ref.read(turfRepositoryProvider).getSlot),
     );
@@ -57,7 +70,7 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
 
   @override
   void dispose() {
-    _razorpay.clear();
+    if (!kIsWeb && _supportsRazorpay) _razorpay.clear();
     super.dispose();
   }
 
@@ -133,6 +146,20 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
     }
   }
 
+  Iterable<TeamView> _eligibleTeams(
+    List<TeamView> teams,
+    List<TurfSlot> slots,
+  ) {
+    if (slots.isEmpty) return const [];
+    final userId = ref.read(authRepositoryProvider).currentUser?.userId;
+    return teams.where(
+      (team) =>
+          team.team.sportId == slots.first.sportId &&
+          team.team.createdBy == userId &&
+          (team.memberCount > 1 || team.team.teamId == widget.teamId),
+    );
+  }
+
   Future<void> _pay(List<TurfSlot> slots) async {
     if (_busy) return;
     setState(() {
@@ -148,12 +175,28 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
         );
       }
       if (_bookingId == null) {
+        final teamId = _selectedTeamId;
+        if (teamId != null) {
+          final teams = await _teams;
+          if (!mounted) return;
+          if (!_eligibleTeams(
+            teams,
+            slots,
+          ).any((view) => view.team.teamId == teamId)) {
+            throw const ApiException(
+              409,
+              'This team is unavailable for the selected slots. Choose a team and sport again.',
+            );
+          }
+        }
         final row = object(
           (await _api.post('/bookings', {
             'slot_ids': widget.slotIds,
-            if (_selectedTeamId != null) 'team_id': _selectedTeamId,
+            'team_id': ?teamId,
           }))['booking'],
         );
+        if (!mounted) return;
+        ref.invalidate(myBookingsProvider);
         _bookingId = row['booking_id'] as String;
         final own = objects(row['contributions']).where(
           (c) =>
@@ -193,7 +236,7 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
       );
       _orderId = order['order_id'] as String;
       if (!mounted) return;
-      _razorpay.open({
+      final options = <String, dynamic>{
         'key': order['key_id'],
         'order_id': _orderId,
         'amount': order['amount_paise'],
@@ -203,7 +246,13 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
         'prefill': {
           'email': ref.read(authRepositoryProvider).currentUser?.email ?? '',
         },
-      });
+      };
+      if (kIsWeb) {
+        final response = await openWebCheckout(options);
+        await _onSuccess(PaymentSuccessResponse.fromMap(response));
+      } else {
+        _razorpay.open(options);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -218,8 +267,19 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
     backgroundColor: AppColors.background,
     appBar: AppBar(title: const Text('Checkout')),
     body: FutureBuilder<List<TurfSlot>>(
-      future: _slots,
+      future: _supportsRazorpay ? _slots : null,
       builder: (context, snapshot) {
+        if (!_supportsRazorpay) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'To pay, open the SportsSync web app or use SportsSync on Android or iOS.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
         if (!snapshot.hasData) {
           return Center(
             child: snapshot.hasError
@@ -280,25 +340,26 @@ class _LiveCheckoutScreenState extends ConsumerState<LiveCheckoutScreen> {
                             builder: (context, teamSnapshot) {
                               if (!teamSnapshot.hasData) {
                                 return teamSnapshot.hasError
-                                    ? const Text(
-                                        'Teams could not load. You can book for yourself.',
+                                    ? Text(
+                                        widget.teamId == null
+                                            ? 'Teams could not load. You can book for yourself.'
+                                            : 'This team could not load. Go back to choose slots again.',
                                       )
                                     : const LinearProgressIndicator();
                               }
-                              final eligible = teamSnapshot.data!
-                                  .where(
+                              final eligible = _eligibleTeams(
+                                teamSnapshot.data!,
+                                slots,
+                              );
+                              if (_selectedTeamId != null &&
+                                  !eligible.any(
                                     (team) =>
-                                        slots.isNotEmpty &&
-                                        team.team.sportId ==
-                                            slots.first.sportId &&
-                                        team.team.createdBy ==
-                                            ref
-                                                .read(authRepositoryProvider)
-                                                .currentUser
-                                                ?.userId &&
-                                        team.memberCount > 1,
-                                  )
-                                  .toList();
+                                        team.team.teamId == _selectedTeamId,
+                                  )) {
+                                return const Text(
+                                  'This team is unavailable for the selected slots.',
+                                );
+                              }
                               return DropdownButtonFormField<String>(
                                 initialValue: _selectedTeamId,
                                 isExpanded: true,

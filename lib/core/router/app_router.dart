@@ -10,6 +10,7 @@ import '../../features/admin/manage_slots_screen.dart';
 import '../../features/admin/manage_turfs_screen.dart';
 import '../../features/admin/turf_form_screen.dart';
 import '../../features/auth/auth_controller.dart';
+import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/booking/checkout_screen.dart';
@@ -29,14 +30,15 @@ import '../../features/turf/turf_detail_screen.dart';
 import '../../features/turf/turf_list_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authControllerProvider);
+  final auth = ref.watch(authControllerProvider.notifier);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/login',
     refreshListenable: auth,
     redirect: (context, state) {
       final loc = state.matchedLocation;
-      final isAuthRoute = loc == '/login' || loc == '/register';
+      final isAuthRoute =
+          loc == '/login' || loc == '/register' || loc == '/forgot-password';
 
       if (!auth.isLoggedIn && !isAuthRoute) return '/login';
       if (auth.isLoggedIn && isAuthRoute) {
@@ -60,6 +62,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/register',
         name: 'register',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        name: 'forgotPassword',
+        builder: (context, state) => const ForgotPasswordScreen(),
       ),
       // ---- Player shell (bottom nav) ------------------------------------
       StatefulShellRoute.indexedStack(
@@ -115,7 +122,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/bookings',
                 name: 'bookings',
-                builder: (context, state) => const MyBookingsScreen(),
+                builder: (context, state) => MyBookingsScreen(
+                  bookingId: state.uri.queryParameters['booking'],
+                ),
               ),
             ],
           ),
@@ -144,13 +153,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => TurfListScreen(
           query: state.uri.queryParameters['q'],
           sportId: state.uri.queryParameters['sport'],
+          teamId: state.uri.queryParameters['team'],
         ),
       ),
       GoRoute(
         path: '/turf/:id',
         name: 'turfDetail',
-        builder: (context, state) =>
-            TurfDetailScreen(turfId: state.pathParameters['id']!),
+        builder: (context, state) => TurfDetailScreen(
+          turfId: state.pathParameters['id']!,
+          sportId: state.uri.queryParameters['sport'],
+          teamId: state.uri.queryParameters['team'],
+        ),
       ),
       GoRoute(
         path: '/checkout/:slotIds',
@@ -159,6 +172,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ? LiveCheckoutScreen(
                 slotIds: state.pathParameters['slotIds']!.split(','),
                 existingBookingId: state.uri.queryParameters['booking'],
+                teamId: state.uri.queryParameters['team'],
               )
             : CheckoutScreen(
                 slotIds: state.pathParameters['slotIds']!.split(','),
@@ -235,6 +249,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/admin/profile',
                 name: 'adminProfile',
                 builder: (context, state) => const ProfileScreen(isAdmin: true),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    name: 'editAdminProfile',
+                    builder: (context, state) =>
+                        const EditProfileScreen(isAdmin: true),
+                  ),
+                ],
               ),
             ],
           ),
@@ -242,4 +264,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });
